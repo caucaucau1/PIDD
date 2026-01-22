@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PID算法可视化交互演示</title>
+    <link rel="shortcut icon" href="data:image/x-icon;," type="image/x-icon">
+    <style>
+        /* 全局样式 */
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+            background-color: #f4f4f9; 
+            margin: 0; 
+            padding: 10px; /* 减小内边距 */
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 { 
+            font-size: 1.2rem; /* 手机上标题调小 */
+            margin: 10px 0; 
+            text-align: center;
+        }
+
+        p {
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        /* 容器样式调整 */
+        .container { 
+            display: flex; 
+            gap: 20px; 
+            background: white; 
+            padding: 15px; 
+            border-radius: 10px; 
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1); 
+            width: 100%;
+            max-width: 800px; /* 限制大屏最大宽度 */
+            box-sizing: border-box; /* 确保padding不撑大宽度 */
+        }
+
+        /* 默认大屏是左右布局，下面通过媒体查询修改为手机布局 */
+
+        .chart-area {
+            flex: 2;
+            width: 100%;
+        }
+
+        .controls { 
+            flex: 1;
+            display: flex; 
+            flex-direction: column; 
+            gap: 12px; 
+            min-width: 250px;
+        }
+
+        canvas { 
+            border: 1px solid #ddd; 
+            background-color: #fff; 
+            border-radius: 4px; 
+            width: 100%; /* 宽度自适应 */
+            height: auto; /* 高度自动保持比例 */
+            display: block;
+        }
+
+        .control-group { 
+            background: #f8f9fa; 
+            padding: 12px; 
+            border-radius: 8px; 
+            border: 1px solid #e9ecef; 
+        }
+
+        .control-group label { 
+            display: flex; 
+            justify-content: space-between; 
+            font-weight: bold; 
+            margin-bottom: 8px; 
+            color: #555; 
+            font-size: 0.95rem;
+        }
+
+        .slider-val { color: #007bff; }
+
+        /* 滑块样式优化 - 增大触摸区域 */
+        input[type=range] { 
+            width: 100%; 
+            cursor: pointer; 
+            height: 25px; /* 增加高度方便触摸 */
+            margin: 5px 0;
+        }
+
+        small { display: block; margin-top: 5px; font-size: 0.8em; }
+
+        button { 
+            background-color: #007bff; 
+            color: white; 
+            border: none; 
+            padding: 12px; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            font-size: 16px; 
+            width: 100%; /* 按钮全宽 */
+            font-weight: bold;
+        }
+        button:active { background-color: #004494; transform: scale(0.98); }
+
+        .legend { 
+            margin-top: 10px; 
+            font-size: 0.85em; 
+            color: #666; 
+            display: flex; 
+            gap: 15px; 
+            justify-content: center; 
+            flex-wrap: wrap;
+        }
+        .dot { width: 10px; height: 10px; display: inline-block; border-radius: 50%; margin-right: 4px; }
+
+        /* --- 核心：手机竖屏适配 (屏幕宽度小于 768px) --- */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column; /* 改为垂直排列 */
+                padding: 10px;
+                gap: 15px;
+            }
+
+            /* 让图表在上面，控制条在下面 */
+            .chart-area { order: 1; }
+            .controls { order: 2; width: 100%; }
+
+            /* 调整画布高度，手机上稍微高一点点便于观察 */
+            canvas {
+                min-height: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>PID 算法演示</h1>
+    
+    <div class="container">
+        <div class="chart-area">
+            <canvas id="pidCanvas" width="600" height="350"></canvas>
+            <div class="legend">
+                <span><span class="dot" style="background: #28a745;"></span>目标 (Target)</span>
+                <span><span class="dot" style="background: #dc3545;"></span>输出 (Output)</span>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Kp (比例)<span id="val-kp" class="slider-val">1.0</span></label>
+                <input type="range" id="kp" min="0" max="5" step="0.1" value="1.0">
+                <small style="color:#888">响应力度 (过大震荡)</small>
+            </div>
+            <div class="control-group">
+                <label>Ki (积分)<span id="val-ki" class="slider-val">0.0</span></label>
+                <input type="range" id="ki" min="0" max="0.5" step="0.001" value="0.0">
+                <small style="color:#888">消除静差 (累积误差)</small>
+            </div>
+            <div class="control-group">
+                <label>Kd (微分)<span id="val-kd" class="slider-val">0.0</span></label>
+                <input type="range" id="kd" min="0" max="50" step="1" value="0.0">
+                <small style="color:#888">阻尼/防超调 (预测)</small>
+            </div>
+            <button onclick="resetSimulation()">重置波形</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('pidCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 系统参数
+        let target = 175; // 目标位置 (稍微居中一点)
+        let current = 0;
+        let velocity = 0;
+        
+        // PID 变量
+        let errorSum = 0;
+        let lastError = 0;
+
+        // 历史数据
+        let history = [];
+        const maxHistory = 600; // 与Canvas宽度一致
+
+        const elKp = document.getElementById('kp');
+        const elKi = document.getElementById('ki');
+        const elKd = document.getElementById('kd');
+        const valKp = document.getElementById('val-kp');
+        const valKi = document.getElementById('val-ki');
+        const valKd = document.getElementById('val-kd');
+
+        // 事件监听
+        [elKp, elKi, elKd].forEach(el => {
+            el.addEventListener('input', () => {
+                valKp.textContent = parseFloat(elKp.value).toFixed(1);
+                valKi.textContent = parseFloat(elKi.value).toFixed(3);
+                valKd.textContent = parseFloat(elKd.value).toFixed(1);
+            });
+        });
+
+        function resetSimulation() {
+            current = 0;
+            velocity = 0;
+            errorSum = 0;
+            lastError = 0;
+            history = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function updatePhysics() {
+            let Kp = parseFloat(elKp.value);
+            let Ki = parseFloat(elKi.value);
+            let Kd = parseFloat(elKd.value);
+
+            let error = target - current;
+            errorSum += error;
+            let dError = error - lastError;
+            lastError = error;
+
+            // 积分限幅
+            if(errorSum > 1000) errorSum = 1000;
+            if(errorSum < -1000) errorSum = -1000;
+
+            let output = (Kp * error) + (Ki * errorSum) + (Kd * dError);
+
+            // 物理模拟
+            velocity += output * 0.05; 
+            velocity *= 0.90; 
+            current += velocity * 0.1;
+
+            history.push(current);
+            if (history.length > maxHistory) {
+                history.shift();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 绘制目标线
+            ctx.beginPath();
+            ctx.strokeStyle = '#28a745';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            let visualTarget = canvas.height - target; 
+            ctx.moveTo(0, visualTarget);
+            ctx.lineTo(canvas.width, visualTarget);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 绘制波形
+            ctx.beginPath();
+            ctx.strokeStyle = '#dc3545';
+            ctx.lineWidth = 3; // 手机上加粗一点线条更清晰
+            for (let i = 0; i < history.length; i++) {
+                let x = i; 
+                let y = canvas.height - history[i];
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            updatePhysics();
+            requestAnimationFrame(draw);
+        }
+
+        resetSimulation();
+        draw();
+    </script>
+</body>
+</html>
